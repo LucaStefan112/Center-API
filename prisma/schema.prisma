@@ -1,0 +1,137 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum UserType {
+  OWNER
+  ADMIN
+  USER
+}
+
+enum ServiceType {
+  CENTER
+  PROCESSES
+  DOCUMENTS
+}
+
+enum PlanType {
+  FREE
+  PRO
+  ENTERPRISE
+}
+
+model Organization {
+  id        String    @id @default(uuid())
+  name      String    @unique
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  invitationCode          String?   @unique
+  invitationCodeExpiresAt DateTime?
+
+  userAssociations UserOrganizationAssociation[] @relation("OrganizationUserAssociations")
+  plans            Plan[]                        @relation("OrganizationPlans")
+  teams            Team[]                        @relation("OrganizationTeams")
+  roles            Role[]                        @relation("OrganizationRoles")
+}
+
+model Plan {
+  id             String      @id @default(uuid())
+  service        ServiceType
+  type           PlanType
+  organizationId String
+  createdAt      DateTime    @default(now())
+
+  licenses     License[]    @relation("PlanLicenses")
+  organization Organization @relation("OrganizationPlans", fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+model User {
+  id        String    @id @default(uuid())
+  email     String    @unique
+  name      String
+  password  String
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organizationAssociations UserOrganizationAssociation[] @relation("UserOrganizationAssociations")
+  refreshTokens            RefreshToken[]                @relation("UserRefreshTokens")
+}
+
+model UserOrganizationAssociation {
+  id             String    @id @default(uuid())
+  userId         String
+  organizationId String
+  type           UserType
+  active         Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  deletedAt      DateTime?
+
+  user             User         @relation("UserOrganizationAssociations", fields: [userId], references: [id], onDelete: Cascade)
+  organization     Organization @relation("OrganizationUserAssociations", fields: [organizationId], references: [id], onDelete: Cascade)
+  licenses         License[]    @relation("LicenseUserAssociation")
+  teamAssociations Team[]       @relation("TeamUserAssociations")
+  roleAssociations Role[]       @relation("RoleUserAssociations")
+
+  @@unique([userId, organizationId])
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  user User @relation("UserRefreshTokens", fields: [userId], references: [id])
+
+  @@unique([token, userId])
+  @@index([expiresAt])
+}
+
+model License {
+  id                String    @id @default(uuid())
+  active            Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+  deletedAt         DateTime?
+  planId            String
+  userAssociationId String
+
+  plan            Plan                        @relation("PlanLicenses", fields: [planId], references: [id], onDelete: Cascade)
+  userAssociation UserOrganizationAssociation @relation("LicenseUserAssociation", fields: [userAssociationId], references: [id], onDelete: Cascade)
+}
+
+model Team {
+  id             String   @id @default(uuid())
+  name           String
+  organizationId String
+  createdAt      DateTime @default(now())
+
+  organization     Organization                  @relation("OrganizationTeams", fields: [organizationId], references: [id], onDelete: Cascade)
+  userAssociations UserOrganizationAssociation[] @relation("TeamUserAssociations")
+
+  @@unique([name, organizationId])
+  @@index([organizationId])
+}
+
+model Role {
+  id             String   @id @default(uuid())
+  name           String
+  organizationId String
+  createdAt      DateTime @default(now())
+
+  organization     Organization                  @relation("OrganizationRoles", fields: [organizationId], references: [id], onDelete: Cascade)
+  userAssociations UserOrganizationAssociation[] @relation("RoleUserAssociations")
+
+  @@unique([name, organizationId])
+  @@index([organizationId])
+}
